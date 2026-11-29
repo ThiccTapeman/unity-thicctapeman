@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ThiccTapeman.UI;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -28,6 +29,31 @@ namespace ThiccTapeman.Inventory
         /// Fired when items are dropped from a slot.
         /// </summary>
         public event Action<ItemSO, int> ItemDropped;
+
+        /// <summary>
+        /// Fired when dragging starts, with the item and dragged amount (including split stacks).
+        /// </summary>
+        public event Action<ItemSO, int> ItemStartDrag;
+        /// <summary>
+        /// Fired when dragging ends or is cancelled, with the original item and dragged amount.
+        /// </summary>
+        public event Action<ItemSO, int> ItemEndDrag;
+
+
+        /// <summary>
+        /// Fired when the selected slot is changed
+        /// </summary>
+        public event Action<ItemSO, int> SelectedSlotChanged;
+
+        internal void NotifyItemStartDrag(ItemSO item, int amount)
+        {
+            ItemStartDrag?.Invoke(item, amount);
+        }
+
+        internal void NotifyItemEndDrag(ItemSO item, int amount)
+        {
+            ItemEndDrag?.Invoke(item, amount);
+        }
         #endregion
 
         #region Initialization
@@ -66,6 +92,31 @@ namespace ThiccTapeman.Inventory
             }
             return null;
         }
+
+        /// <summary>
+        /// Replaces a slot's contents and notifies bound UIs.
+        /// </summary>
+        public bool SetItemAt(int slotIndex, ItemSO item, int amount = 1)
+        {
+            if (!IsValidIndex(slotIndex) || item == null) return false;
+            if (amount <= 0 || amount > InventorySlot.GetMaxStack(item)) return false;
+
+            slots[slotIndex].item = item;
+            slots[slotIndex].amount = amount;
+            RaiseSlotChanged(slotIndex);
+            RaiseInventoryChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// Uses the item in a slot through its custom behavior.
+        /// </summary>
+        public bool TryUseItem(int slotIndex, GameObject user = null)
+        {
+            var slot = GetSlot(slotIndex);
+            if (slot == null || slot.IsEmpty) return false;
+            return slot.item.TryUseItem(this, slotIndex, user);
+        }
         #endregion
 
         #region UI Binding
@@ -75,8 +126,8 @@ namespace ThiccTapeman.Inventory
         /// <param name="uiKey">Registered UI key.</param>
         public void AttachUI(string uiKey)
         {
-            var manager = InventoryManager.GetInstance();
-            AttachUI(manager.GetUI(uiKey));
+            var manager = UIManager.GetInstance();
+            AttachUI(manager.Get<InventoryUI>(uiKey));
         }
 
         /// <summary>
@@ -510,7 +561,6 @@ namespace ThiccTapeman.Inventory
         public int PopulateInventory(int amount, InventoryLootSO loot)
         {
             if (loot == null || amount <= 0) return 0;
-            if (loot.entries == null || loot.entries.Length == 0) return 0;
 
             int added = 0;
             int attempts = 0;
@@ -519,17 +569,9 @@ namespace ThiccTapeman.Inventory
             while (added < amount && attempts < maxAttempts)
             {
                 attempts++;
-                var entry = loot.entries[Random.Range(0, loot.entries.Length)];
-                if (entry == null || entry.item == null) continue;
+                if (!loot.TryGetItem(out var item, out int stackAmount)) continue;
 
-                float roll = Random.value;
-                if (roll > entry.probability) continue;
-
-                int min = Mathf.Max(1, entry.minAmount);
-                int max = Mathf.Max(min, entry.maxAmount);
-                int stackAmount = entry.item.isStackable ? Random.Range(min, max + 1) : 1;
-
-                if (AddItemRandom(entry.item, stackAmount))
+                if (AddItemRandom(item, stackAmount))
                 {
                     added++;
                 }

@@ -3,7 +3,7 @@ using System.IO;
 using UnityEngine;
 
 
-namespace ThiccTapeman.File
+namespace ThiccTapeman.FileSystem
 {
     public static class FileManager
     {
@@ -15,27 +15,32 @@ namespace ThiccTapeman.File
         /// <param name="location">The location inside AppData</param>
         public static void SaveToFile(FileData fileData, string fileName, string location)
         {
-            string data = fileData.GetSaveableString();
-
-            string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string folder = Path.Combine(appdata, location);
-
-            // Ensure the directory exists
-            if (!Directory.Exists(folder))
+            if (fileData == null)
             {
-                Directory.CreateDirectory(folder);
+                throw new ArgumentNullException(nameof(fileData));
             }
 
-            string file = Path.Combine(folder, fileName);
+            string data = fileData.GetSaveableString();
+            string file = GetFilePath(fileName, location);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
             System.IO.File.WriteAllText(file, data);
         }
 
+        /// <summary>
+        /// Loads a file containing the saved state of its objects.
+        /// Returns null if the file is missing.
+        /// </summary>
+        public static FileData LoadFromFile(string filename, string location)
+        {
+            return LoadFromFile<FileData>(filename, location);
+        }
+
+        /// <summary>
+        /// Loads data and calls its Load hook. Returns null if the file is missing.
+        /// </summary>
         public static T LoadFromFile<T>(string filename, string location) where T : FileData, new()
         {
-            string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-
-            string folder = Path.Combine(appdata, location);
-            string file = Path.Combine(folder, filename);
+            string file = GetFilePath(filename, location);
 
             if (!System.IO.File.Exists(file))
             {
@@ -45,28 +50,26 @@ namespace ThiccTapeman.File
             string data = System.IO.File.ReadAllText(file);
 
             T obj = JsonUtility.FromJson<T>(data);
-            obj.Load();
+            obj?.ValidateObjectIds();
+            obj?.Load();
 
             return obj;
         }
 
         public static void DeleteFile(string filename, string location)
         {
-            string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-
-            string folder = Path.Combine(appdata, location);
-            string file = Path.Combine(folder, filename);
+            string file = GetFilePath(filename, location);
 
             if (System.IO.File.Exists(file))
             {
                 System.IO.File.Delete(file);
             }
         }
-    }
 
-    public abstract class FileData
-    {
-        public abstract string GetSaveableString();
-        public abstract void Load();
+        private static string GetFilePath(string filename, string location)
+        {
+            string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            return Path.Combine(appdata, location, filename);
+        }
     }
 }

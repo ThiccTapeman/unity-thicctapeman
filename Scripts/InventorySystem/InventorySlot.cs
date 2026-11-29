@@ -22,6 +22,43 @@ namespace ThiccTapeman.Inventory
         public bool IsEmpty => item == null || amount <= 0;
 
         /// <summary>
+        /// External highlight state for this slot, independent of pointer hover.
+        /// </summary>
+        public bool IsHighlighted { get; private set; }
+
+        /// <summary>
+        /// True if this slot is selected.
+        /// </summary>
+        public bool IsSelected { get; private set; }
+
+        /// <summary>
+        /// Fired when the external highlight state changes.
+        /// </summary>
+        public event Action<bool> HighlightChanged;
+        /// <summary>
+        /// Fired when the selected state changes.
+        /// </summary>
+        public event Action<bool> SelectedChanged;
+
+        internal void SetSelected(bool value)
+        {
+            if (IsSelected == value) return;
+            IsSelected = value;
+            SelectedChanged?.Invoke(value);
+        }
+
+        /// <summary>
+        /// Updates the highlight in any UI bound to this slot.
+        /// The state stays with the slot when its contents change.
+        /// </summary>
+        public void SetHighlighted(bool value)
+        {
+            if (IsHighlighted == value) return;
+            IsHighlighted = value;
+            HighlightChanged?.Invoke(value);
+        }
+
+        /// <summary>
         /// Clears the slot.
         /// </summary>
         public void Clear()

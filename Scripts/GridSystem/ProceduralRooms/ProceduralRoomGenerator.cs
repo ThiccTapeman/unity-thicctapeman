@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
-using RoomGrid = ThiccTapeman.Grid.Grid;
+using RoomGrid = ThiccTapeman.Grid.GridXY;
 using ThiccTapeman.Grid;
 
 namespace ThiccTapeman.GridProceduralRooms

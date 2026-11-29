@@ -9,10 +9,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 50a6ba4faa4ee24458a9e73778a668ff, type: 3}
+  m_Script: {fileID: 11500000, guid: 5bc534f0ed84ff547bbe43cf2285f82a, type: 3}
   m_Name: ItemA
-  m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.Inventory.ItemSO
-  name: A
+  m_EditorClassIdentifier: Assembly-CSharp::MergeItemSO
+  displayName: Tree
   isStackable: 1
-  maxStack: 32
-  icon: {fileID: 2081045171, guid: 61973586ed26d874cb14b31447ee3d4f, type: 3}
+  maxStack: 2
+  icon: {fileID: 2081045171, guid: 6162c765cd55b7e4b97261f50694445b, type: 3}
+  mergeStack: {fileID: 11400000, guid: c361fcaeb8114e91bcb76168641a486c, type: 2}

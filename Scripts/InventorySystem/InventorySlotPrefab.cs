@@ -31,13 +31,30 @@ namespace ThiccTapeman.Inventory
         /// Optional hover image to toggle.
         /// </summary>
         [SerializeField] private Image hoverImage;
+        /// <summary>
+        /// Optional selected image to toggle.
+        /// </summary>
+        [SerializeField] private Image selectedImage;
 
         private Inventory inventory;
         private int slotIndex = -1;
+        private bool highlighted;
 
+        public Inventory BoundInventory => inventory;
+        public int SlotIndex => slotIndex;
+        public InventorySlot Slot => inventory != null ? inventory.GetSlot(slotIndex) : null;
+        public ItemSO Item => Slot != null && !Slot.IsEmpty ? Slot.item : null;
+        public bool IsHovered { get; private set; }
+        public bool IsSelected => Slot != null && Slot.IsSelected;
+
+        private static InventorySlotPrefab dragSource;
+        private static InventoryManager dragManager;
+        private static ItemSO dragItem;
         private static Inventory dragInventory;
         private static int dragIndex = -1;
         private static bool isDragging;
+        private static bool notifyingDragStart;
+        private static bool finishDragRequested;
         private static InputItem leftShiftAction;
         private static InputItem rightShiftAction;
         private static InputItem leftMouseAction;
@@ -59,10 +76,7 @@ namespace ThiccTapeman.Inventory
                 AutoFindReferences();
             }
 
-            if (hoverImage != null)
-            {
-                hoverImage.enabled = false;
-            }
+            UpdateHighlight();
         }
 
         /// <summary>
@@ -83,8 +97,20 @@ namespace ThiccTapeman.Inventory
         /// <param name="index">Slot index.</param>
         public void Bind(Inventory targetInventory, int index)
         {
+            if (!ReferenceEquals(inventory, targetInventory) || slotIndex != index)
+            {
+                ClearHover();
+                ClearSelection();
+                if (dragSource == this) FinishDrag();
+            }
+            var previousSlot = Slot;
+            if (previousSlot != null) previousSlot.HighlightChanged -= HandleHighlightChanged;
+            if (previousSlot != null) previousSlot.SelectedChanged -= HandleSelectedChanged;
             inventory = targetInventory;
             slotIndex = index;
+            var slot = Slot;
+            if (slot != null) slot.HighlightChanged += HandleHighlightChanged;
+            if (slot != null) slot.SelectedChanged += HandleSelectedChanged;
             Refresh();
         }
 
@@ -93,8 +119,8 @@ namespace ThiccTapeman.Inventory
         /// </summary>
         public void Refresh()
         {
-            if (inventory == null || slotIndex < 0) return;
-            var slot = inventory.GetSlot(slotIndex);
+            UpdateHighlight();
+            var slot = Slot;
             if (slot == null || slot.IsEmpty)
             {
                 if (iconImage != null) iconImage.enabled = false;
@@ -136,7 +162,12 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (hoverImage != null) hoverImage.enabled = true;
+            if (!isActiveAndEnabled || Slot == null) return;
+            IsHovered = true;
+            UpdateHighlight();
+            InventoryManager.GetInstance().SetHoveredSlot(this);
+
+            if (!isActiveAndEnabled || !IsHovered || Slot == null) return;
 
             if (IsShiftHeld() && IsLeftMouseHeld())
             {
@@ -155,7 +186,60 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         public void OnPointerExit(PointerEventData eventData)
         {
-            if (hoverImage != null) hoverImage.enabled = false;
+            ClearHover();
+        }
+
+        /// <summary>
+        /// Applies an external highlight without interfering with the pointer hover highlight.
+        /// </summary>
+        public void SetHighlighted(bool value)
+        {
+            highlighted = value;
+            UpdateHighlight();
+        }
+
+        private void UpdateHighlight()
+        {
+            if (hoverImage != null) hoverImage.enabled = IsHovered || highlighted || (Slot != null && Slot.IsHighlighted);
+            if (selectedImage != null) selectedImage.enabled = IsSelected;
+        }
+
+        private void HandleHighlightChanged(bool value)
+        {
+            UpdateHighlight();
+        }
+
+        private void HandleSelectedChanged(bool value)
+        {
+            UpdateHighlight();
+        }
+
+        private void OnDestroy()
+        {
+            var slot = Slot;
+            if (slot != null) slot.HighlightChanged -= HandleHighlightChanged;
+            if (slot != null) slot.SelectedChanged -= HandleSelectedChanged;
+        }
+
+        private void ClearHover()
+        {
+            IsHovered = false;
+            UpdateHighlight();
+            if (InventoryManager.HasInstance) InventoryManager.GetInstance().ClearHoveredSlot(this);
+        }
+
+        private void OnDisable()
+        {
+            ClearHover();
+            ClearSelection();
+            if (dragSource == this) FinishDrag();
+        }
+
+        private void ClearSelection()
+        {
+            if (!InventoryManager.HasInstance) return;
+            var manager = InventoryManager.GetInstance();
+            if (manager.SelectedSlot == this) manager.ClearSelection();
         }
 
         /// <summary>
@@ -164,8 +248,17 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (inventory == null || slotIndex < 0) return;
+            if (!isActiveAndEnabled || Slot == null) return;
             if (eventData == null) return;
+
+            var clickedInventory = inventory;
+            int clickedIndex = slotIndex;
+            var manager = InventoryManager.GetInstance();
+            manager.NotifyClicked(this, eventData);
+            if (eventData.used || this == null || manager == null || !isActiveAndEnabled || !ReferenceEquals(inventory, clickedInventory) || slotIndex != clickedIndex) return;
+
+            manager.SetSelectedSlot(this);
+            if (this == null || !isActiveAndEnabled || !ReferenceEquals(inventory, clickedInventory) || slotIndex != clickedIndex) return;
 
             if (eventData.button == PointerEventData.InputButton.Left && IsShiftHeld())
             {
@@ -183,6 +276,9 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         public void OnBeginDrag(PointerEventData eventData)
         {
+            if (!isActiveAndEnabled || isDragging) return;
+            if (eventData != null && eventData.button != PointerEventData.InputButton.Left &&
+                eventData.button != PointerEventData.InputButton.Right) return;
             if (inventory == null || slotIndex < 0) return;
             var slot = inventory.GetSlot(slotIndex);
             if (slot == null || slot.IsEmpty) return;
@@ -202,6 +298,9 @@ namespace ThiccTapeman.Inventory
             }
             dragInventory = inventory;
             dragIndex = slotIndex;
+            dragSource = this;
+            dragItem = slot.item;
+            dragManager = InventoryManager.GetInstance();
             isDragging = true;
             Refresh();
 
@@ -216,6 +315,19 @@ namespace ThiccTapeman.Inventory
                     dragAmountText.enabled = dragIcon.enabled && dragAmount > 1;
                 }
                 UpdateDragIconPosition(eventData);
+            }
+
+            notifyingDragStart = true;
+            try
+            {
+                dragManager.NotifyItemStartDrag(dragInventory, dragIndex, dragItem, dragAmount);
+                dragInventory.NotifyItemStartDrag(dragItem, dragAmount);
+            }
+            finally
+            {
+                // Defer cancellation until both start notifications have been delivered.
+                notifyingDragStart = false;
+                if (finishDragRequested) FinishDrag();
             }
         }
 
@@ -235,6 +347,27 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         public void OnEndDrag(PointerEventData eventData)
         {
+            if (dragSource == this) FinishDrag();
+        }
+
+        private static void FinishDrag()
+        {
+            if (!isDragging) return;
+            if (notifyingDragStart)
+            {
+                finishDragRequested = true;
+                return;
+            }
+            finishDragRequested = false;
+            var source = dragSource;
+            var sourceInventory = dragInventory;
+            var manager = dragManager;
+            var item = dragItem;
+            int index = dragIndex;
+            int amount = dragAmount;
+            dragSource = null;
+            dragManager = null;
+            dragItem = null;
             dragInventory = null;
             dragIndex = -1;
             isDragging = false;
@@ -246,7 +379,9 @@ namespace ThiccTapeman.Inventory
             }
             dragAmount = 0;
             splitDrag = false;
-            Refresh();
+            if (source != null) source.Refresh();
+            sourceInventory?.NotifyItemEndDrag(item, amount);
+            if (manager != null) manager.NotifyItemEndDrag(sourceInventory, index, item, amount);
         }
 
         /// <summary>
@@ -268,10 +403,7 @@ namespace ThiccTapeman.Inventory
                 // Drop the full stack.
                 dragInventory.TransferToInventory(inventory, dragIndex, slotIndex);
             }
-            dragInventory = null;
-            dragIndex = -1;
-            splitDrag = false;
-            dragAmount = 0;
+            FinishDrag();
         }
 
         /// <summary>
@@ -284,7 +416,7 @@ namespace ThiccTapeman.Inventory
                 iconImage = GetComponentInChildren<Image>(true);
             }
 
-            if (hoverImage == null)
+            if (hoverImage == null || selectedImage == null)
             {
                 var images = GetComponentsInChildren<Image>(true);
                 if (images != null)
@@ -294,10 +426,13 @@ namespace ThiccTapeman.Inventory
                         if (images[i] == null) continue;
                         if (images[i] == iconImage) continue;
                         string name = images[i].name.ToLowerInvariant();
-                        if (name.Contains("hover"))
+                        if (hoverImage == null && name.Contains("hover"))
                         {
                             hoverImage = images[i];
-                            break;
+                        }
+                        if (selectedImage == null && name.Contains("select"))
+                        {
+                            selectedImage = images[i];
                         }
                     }
                 }
@@ -429,7 +564,7 @@ namespace ThiccTapeman.Inventory
         /// <param name="eventData">Pointer event.</param>
         private void UpdateDragIconPosition(PointerEventData eventData)
         {
-            if (dragRect == null || dragCanvas == null) return;
+            if (eventData == null || dragRect == null || dragCanvas == null) return;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     dragCanvas.transform as RectTransform,
                     eventData.position,

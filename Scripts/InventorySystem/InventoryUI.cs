@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ThiccTapeman.UI;
 using UnityEngine;
 
 namespace ThiccTapeman.Inventory
@@ -6,10 +7,8 @@ namespace ThiccTapeman.Inventory
     /// <summary>
     /// Renders an inventory into a UI grid of slot prefabs.
     /// </summary>
-    public class InventoryUI : MonoBehaviour
+    public class InventoryUI : UIPanel
     {
-        private static readonly List<InventoryUI> Instances = new();
-
         /// <summary>
         /// Prefab used to render a slot.
         /// </summary>
@@ -28,36 +27,19 @@ namespace ThiccTapeman.Inventory
         public Inventory BoundInventory => inventory;
 
         /// <summary>
-        /// Registers this UI instance.
-        /// </summary>
-        private void OnEnable()
-        {
-            if (!Instances.Contains(this))
-            {
-                Instances.Add(this);
-            }
-        }
-
-        /// <summary>
-        /// Unregisters this UI instance.
-        /// </summary>
-        private void OnDisable()
-        {
-            Instances.Remove(this);
-        }
-
-        /// <summary>
         /// Finds another open inventory that is not the provided one.
         /// </summary>
         /// <param name="current">Current inventory.</param>
         /// <returns>Other inventory if available.</returns>
         public static Inventory GetOtherInventory(Inventory current)
         {
-            for (int i = 0; i < Instances.Count; i++)
+            var instances = UIManager.GetInstance().GetAll<InventoryUI>();
+            for (int i = 0; i < instances.Count; i++)
             {
-                var ui = Instances[i];
+                var ui = instances[i];
                 if (ui == null) continue;
                 if (ui.inventory == null) continue;
+                if (!ui.IsVisible) continue;
                 if (!ReferenceEquals(ui.inventory, current))
                 {
                     return ui.inventory;
@@ -86,14 +68,43 @@ namespace ThiccTapeman.Inventory
         }
 
         /// <summary>
+        /// Refreshes the bound slot visuals when shown.
+        /// </summary>
+        public override void Show()
+        {
+            base.Show();
+            RefreshAll();
+        }
+
+        /// <summary>
+        /// Refreshes the UI explicitly through the base UI API.
+        /// </summary>
+        public override void Refresh()
+        {
+            RefreshAll();
+        }
+
+        /// <summary>
         /// Unbinds from the current inventory.
         /// </summary>
         public void Unbind()
         {
-            if (inventory == null) return;
-            inventory.SlotChanged -= HandleSlotChanged;
-            inventory.InventoryChanged -= HandleInventoryChanged;
+            if (inventory != null)
+            {
+                inventory.SlotChanged -= HandleSlotChanged;
+                inventory.InventoryChanged -= HandleInventoryChanged;
+            }
+            for (int i = 0; i < slotUIs.Count; i++)
+            {
+                slotUIs[i]?.Bind(null, -1);
+            }
             inventory = null;
+        }
+
+        protected override void OnDestroy()
+        {
+            Unbind();
+            base.OnDestroy();
         }
 
         /// <summary>

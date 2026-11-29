@@ -36,5 +36,25 @@ namespace ThiccTapeman.Inventory
         /// Loot entries for this table.
         /// </summary>
         public InventoryLootEntry[] entries;
+
+        /// <summary>
+        /// Attempts one random draw. Override to provide custom loot behavior.
+        /// </summary>
+        public virtual bool TryGetItem(out ItemSO item, out int amount)
+        {
+            item = null;
+            amount = 0;
+            if (entries == null || entries.Length == 0) return false;
+
+            var entry = entries[Random.Range(0, entries.Length)];
+            if (entry == null || entry.item == null) return false;
+            if (entry.probability <= 0f || Random.value > entry.probability) return false;
+
+            int min = Mathf.Max(1, entry.minAmount);
+            int max = Mathf.Max(min, entry.maxAmount);
+            item = entry.item;
+            amount = item.isStackable ? Random.Range(min, max + 1) : 1;
+            return true;
+        }
     }
 }

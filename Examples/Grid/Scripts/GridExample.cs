@@ -5,7 +5,7 @@ using ThiccTapeman.Utils;
 
 public class GridExample : MonoBehaviour
 {
-    ThiccTapeman.Grid.Grid grid;
+    ThiccTapeman.Grid.GridXY grid;
 
     // -- Publics -- //
 
@@ -40,7 +40,7 @@ public class GridExample : MonoBehaviour
     private void Awake()
     {
         // This will create our initial grid and place a cube inside each
-        grid = new ThiccTapeman.Grid.Grid(gridSizeX, gridSizeY, tileSizeX, tileSizeY, position, rotation, (grid, x, y) =>
+        grid = new ThiccTapeman.Grid.GridXY(gridSizeX, gridSizeY, tileSizeX, tileSizeY, position, rotation, (grid, x, y) =>
         {
             GameObject obj = Instantiate(tilePrefab);
 
@@ -118,7 +118,7 @@ public class GridExample : MonoBehaviour
         public Transform transform;
 
         // Creates the base of the grid object, just assigning the transform and the base variables
-        public GridObject(ThiccTapeman.Grid.Grid grid, int x, int y, Transform transform) : base(grid, x, y)
+        public GridObject(ThiccTapeman.Grid.GridXY grid, int x, int y, Transform transform) : base(grid, x, y)
         {
             this.transform = transform;
         }

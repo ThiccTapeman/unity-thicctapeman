@@ -6,22 +6,24 @@ namespace ThiccTapeman.Inventory
     /// <summary>
     /// Defines a single item type for inventory usage.
     /// </summary>
-    [CreateAssetMenu(menuName = "ThiccTapeman/Inventory/Item", fileName = "Item")]
-    public class ItemSO : ScriptableObject
+    public abstract class ItemSO : ScriptableObject
     {
         /// <summary>
         /// Display name for the item.
         /// </summary>
         [FormerlySerializedAs("name")]
         public string displayName;
-        /// <summary>
-        /// True if this item can stack.
-        /// </summary>
-        public bool isStackable;
+
         /// <summary>
         /// Max stack size when stackable.
         /// </summary>
         [Min(1)] public int maxStack = 1;
+        /// <summary>
+        /// True if this item can stack.
+        /// </summary>
+        [HideInInspector]
+        public bool isStackable => maxStack > 1;
+
         /// <summary>
         /// Item icon sprite.
         /// </summary>
@@ -35,6 +37,14 @@ namespace ThiccTapeman.Inventory
         public virtual bool TryUseItem(GameObject user)
         {
             return false;
+        }
+
+        /// <summary>
+        /// Attempts to use an item from a specific inventory slot.
+        /// </summary>
+        public virtual bool TryUseItem(Inventory inventory, int slotIndex, GameObject user)
+        {
+            return TryUseItem(user);
         }
 
         /// <summary>

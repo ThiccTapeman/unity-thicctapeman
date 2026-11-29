@@ -9,19 +9,23 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 644440644bf5a534fabe94c0ce8a6a90, type: 3}
+  m_Script: {fileID: 11500000, guid: 003e1426858cac446a4fcd391f54ad66, type: 3}
   m_Name: InventoryLoot
   m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.Inventory.InventoryLootSO
   entries:
-  - item: {fileID: 11400000, guid: f5f0d7e329aaf7d48aa5c72754fcf83b, type: 2}
-    probability: 1
+  - item: {fileID: 11400000, guid: 07e22a71a300b234da084d7a794ef781, type: 2}
+    probability: 0.732
     minAmount: 1
-    maxAmount: 2
-  - item: {fileID: 11400000, guid: cb5f204767b0817439df6d0b99214c7c, type: 2}
-    probability: 0.5
+    maxAmount: 1
+  - item: {fileID: 11400000, guid: a3c43f28ad90dd341955a4adf04a1ba5, type: 2}
+    probability: 0
     minAmount: 1
-    maxAmount: 10
-  - item: {fileID: 11400000, guid: 9c6eeb2ee3c8a1c4491e2a8b940749ad, type: 2}
-    probability: 0.25
+    maxAmount: 1
+  - item: {fileID: 11400000, guid: 3ad853d9a38f2ff48a6b767b166f0bf7, type: 2}
+    probability: 0
     minAmount: 1
-    maxAmount: 5
+    maxAmount: 1
+  - item: {fileID: 11400000, guid: ffd4bc1eba7f7b4499c963e70b2ed3d7, type: 2}
+    probability: 0
+    minAmount: 1
+    maxAmount: 1

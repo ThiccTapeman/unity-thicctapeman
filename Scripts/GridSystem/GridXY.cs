@@ -8,12 +8,12 @@ using JetBrains.Annotations;
 namespace ThiccTapeman.Grid
 {
     // ------------------------------------------------------------- //
-    // Grid class                                                    //
+    // GridXY class                                                    //
     // ------------------------------------------------------------- //
-    #region Grid Class
+    #region GridXY Class
 
     /// <summary>
-    /// Grid class that can be used in any direction.
+    /// GridXY class that can be used in any direction.
     /// <list>
     ///     <item>See also</item>
     ///     <item><seealso cref="GridObjectAbstract"/></item>
@@ -23,20 +23,32 @@ namespace ThiccTapeman.Grid
     /// <code>
     /// public class GridObject : GridObjectAbstract 
     /// {
-    ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+    ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
     ///     
     ///     public override void Update() {}
     ///     public override void RelocatePositions() {};
     /// }
     /// 
-    /// Grid grid = new Grid(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y));
+    /// GridXY grid = new GridXY(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y));
     /// </code>
     /// </example>
     /// </summary>
-    public class Grid
+    public class GridXY
     {
+        public sealed class OnGridObjectChangedEventArgs : EventArgs
+        {
+            public int x;
+            public int y;
+            public GridObjectAbstract gridObject;
+        }
+
+        public event EventHandler<OnGridObjectChangedEventArgs> OnGridObjectChanged;
+        public event Action<Vector3> OnGridPositionChanged;
+        public event Action<Vector3> OnGridRotationChanged;
+        public event Action<Vector2> OnGridTileSizeChanged;
+
         // ------------------------------------------------------------- //
-        // Grid Variables                                                //
+        // GridXY Variables                                                //
         // ------------------------------------------------------------- //
         #region Variables
 
@@ -51,7 +63,7 @@ namespace ThiccTapeman.Grid
         private float gridTileSizeX;
         private float gridTileSizeY;
 
-        private Func<Grid, int, int, GridObjectAbstract> createDefaultType;
+        private Func<GridXY, int, int, GridObjectAbstract> createDefaultType;
 
         private GridObjectAbstract[,] grid;
 
@@ -61,7 +73,7 @@ namespace ThiccTapeman.Grid
 
         #endregion
         // ------------------------------------------------------------- //
-        // Setting Grid Variables                                        //
+        // Setting GridXY Variables                                        //
         // ------------------------------------------------------------- //
         #region Setting Variables
 
@@ -71,9 +83,12 @@ namespace ThiccTapeman.Grid
         /// <param name="position">The new position of the grid</param>
         public void SetGridPosition(Vector3 position)
         {
+            if (gridPosition == position) return;
+
             gridPosition = position;
 
             RelocatePositions();
+            OnGridPositionChanged?.Invoke(gridPosition);
         }
 
         /// <summary>
@@ -82,9 +97,12 @@ namespace ThiccTapeman.Grid
         /// <param name="rotation">The new rotation of the grid</param>
         public void SetGridRotation(Vector3 rotation)
         {
+            if (gridRotation == rotation) return;
+
             gridRotation = rotation;
 
             RelocatePositions();
+            OnGridRotationChanged?.Invoke(gridRotation);
         }
 
         /// <summary>
@@ -103,15 +121,19 @@ namespace ThiccTapeman.Grid
         /// <param name="tileSizeY">The tilesize that will be used in Y</param>
         public void SetGridTileSize(float tileSizeX, float tileSizeY)
         {
+            if (Mathf.Approximately(gridTileSizeX, tileSizeX) &&
+                Mathf.Approximately(gridTileSizeY, tileSizeY)) return;
+
             gridTileSizeX = tileSizeX;
             gridTileSizeY = tileSizeY;
 
             RelocatePositions();
+            OnGridTileSizeChanged?.Invoke(new Vector2(gridTileSizeX, gridTileSizeY));
         }
 
         #endregion
         // ------------------------------------------------------------- //
-        // Getting Grid Variables                                        //
+        // Getting GridXY Variables                                        //
         // ------------------------------------------------------------- //
         #region Getting variables
 
@@ -209,7 +231,7 @@ namespace ThiccTapeman.Grid
 
         #endregion
         // ------------------------------------------------------------- //
-        // Grid constructors                                             //
+        // GridXY constructors                                             //
         // ------------------------------------------------------------- //
         #region Constructors
 
@@ -226,15 +248,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract 
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y));
+        /// GridXY grid = new GridXY(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y));
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSize, Func<Grid, int, int, GridObjectAbstract> createDefaultType)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSize, Func<GridXY, int, int, GridObjectAbstract> createDefaultType)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -261,15 +283,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract 
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y), true);
+        /// GridXY grid = new GridXY(20, 20, 1f, (grid, x, y) => new GridObject(grid, x, y), true);
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSize, Func<Grid, int, int, GridObjectAbstract> createDefaultType, bool debug)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSize, Func<GridXY, int, int, GridObjectAbstract> createDefaultType, bool debug)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -298,15 +320,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract 
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
+        /// GridXY grid = new GridXY(20, 20, 1f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSize, Vector3 gridPosition, Vector3 gridRotation, Func<Grid, int, int, GridObjectAbstract> createDefaultType)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSize, Vector3 gridPosition, Vector3 gridRotation, Func<GridXY, int, int, GridObjectAbstract> createDefaultType)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -335,15 +357,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract 
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y), true);
+        /// GridXY grid = new GridXY(20, 20, 1f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y), true);
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSize, Vector3 gridPosition, Vector3 gridRotation, Func<Grid, int, int, GridObjectAbstract> createDefaultType, bool debug)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSize, Vector3 gridPosition, Vector3 gridRotation, Func<GridXY, int, int, GridObjectAbstract> createDefaultType, bool debug)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -373,15 +395,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, 1.5f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
+        /// GridXY grid = new GridXY(20, 20, 1f, 1.5f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSizeX, float gridTileSizeY, Vector3 gridPosition, Vector3 gridRotation, Func<Grid, int, int, GridObjectAbstract> createDefaultType)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSizeX, float gridTileSizeY, Vector3 gridPosition, Vector3 gridRotation, Func<GridXY, int, int, GridObjectAbstract> createDefaultType)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -411,15 +433,15 @@ namespace ThiccTapeman.Grid
         /// <code>
         /// public class GridObject : GridObjectAbstract
         /// {
-        ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+        ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
         ///     
         ///     public override void UpdateGrid() {}
         /// }
         /// 
-        /// Grid grid = new Grid(20, 20, 1f, 1.5f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
+        /// GridXY grid = new GridXY(20, 20, 1f, 1.5f, new Vector3(0, 10f, 0), new Vector3(0, 45, 0), (grid, x, y) => new GridObject(grid, x, y));
         /// </code>
         /// </example>
-        public Grid(int gridWidth, int gridHeight, float gridTileSizeX, float gridTileSizeY, Vector3 gridPosition, Vector3 gridRotation, Func<Grid, int, int, GridObjectAbstract> createDefaultType, bool debug)
+        public GridXY(int gridWidth, int gridHeight, float gridTileSizeX, float gridTileSizeY, Vector3 gridPosition, Vector3 gridRotation, Func<GridXY, int, int, GridObjectAbstract> createDefaultType, bool debug)
         {
             this.gridWidth = gridWidth;
             this.gridHeight = gridHeight;
@@ -459,9 +481,9 @@ namespace ThiccTapeman.Grid
 
         #endregion
         // ------------------------------------------------------------- //
-        // Grid position                                                 //
+        // GridXY position                                                 //
         // ------------------------------------------------------------- //
-        #region Grid position
+        #region GridXY position
 
         /// <summary>
         /// This will turn the grid position into a world position
@@ -470,7 +492,7 @@ namespace ThiccTapeman.Grid
         /// This example shows how you can get the worldPosition
         /// 
         /// <code>
-        /// Grid grid = // previously created grid
+        /// GridXY grid = // previously created grid
         /// 
         /// Vector3 worldPosition = grid.GridToWorldPosition(2, 2);
         /// </code>
@@ -491,7 +513,7 @@ namespace ThiccTapeman.Grid
         /// This example shows how you can get the worldPosition and the rotation
         /// 
         /// <code>
-        /// Grid grid = // previously created grid
+        /// GridXY grid = // previously created grid
         /// 
         /// Vector3 worldPosition = grid.GridToWorldPosition(2, 2, out Vector3 rotation);
         /// </code>
@@ -531,7 +553,7 @@ namespace ThiccTapeman.Grid
         /// This example shows how you can get the grid position using the world position
         /// 
         /// <code>
-        /// Grid grid = // previously created grid
+        /// GridXY grid = // previously created grid
         /// 
         /// Vector3 worldPosition = new Vector3(1f, 0, 2f);
         /// grid.WorldToGridPosition(worldPosition, out int x, out int y)
@@ -641,7 +663,25 @@ namespace ThiccTapeman.Grid
 
             if(gridObject == null) gridObject = createDefaultType(this, x, y);
 
-            return grid[x, y] = gridObject;
+            grid[x, y] = gridObject;
+            TriggerGridObjectChanged(x, y);
+            return gridObject;
+        }
+
+        /// <summary>
+        /// Notifies listeners that the object at the supplied coordinates changed internally.
+        /// SetGridObject calls this automatically when replacing an object.
+        /// </summary>
+        public void TriggerGridObjectChanged(int x, int y)
+        {
+            if (!PositionIsInsideGrid(x, y)) return;
+
+            OnGridObjectChanged?.Invoke(this, new OnGridObjectChangedEventArgs
+            {
+                x = x,
+                y = y,
+                gridObject = grid[x, y]
+            });
         }
 
         #endregion
@@ -796,10 +836,10 @@ namespace ThiccTapeman.Grid
     // ------------------------------------------------------------- //
     #region GridObjectAbstract Class
     /// <summary>
-    /// This is the class that the default Grid will work with.
+    /// This is the class that the default GridXY will work with.
     /// <list>
     ///     <item>See also</item>
-    ///     <item><seealso cref="Grid"/></item>
+    ///     <item><seealso cref="GridXY"/></item>
     /// </list>
     /// <example>
     /// This is one example of how the class can be implimented where it will have an Transform attached and move it as the grid changes
@@ -809,7 +849,7 @@ namespace ThiccTapeman.Grid
     /// {
     ///     private Transform transform
     /// 
-    ///     public GridObject(Grid grid, int x, int y) : Base(grid, x, y) {}
+    ///     public GridObject(GridXY grid, int x, int y) : Base(grid, x, y) {}
     ///     
     ///     public override void Update() {};
     /// 
@@ -829,12 +869,12 @@ namespace ThiccTapeman.Grid
     /// </summary>
     public abstract class GridObjectAbstract
     {
-        protected Grid grid;
+        protected GridXY grid;
 
         public int x;
         public int y;
 
-        protected GridObjectAbstract(Grid grid, int x, int y) 
+        protected GridObjectAbstract(GridXY grid, int x, int y) 
         {
             this.grid = grid;
             this.x = x;
@@ -842,6 +882,12 @@ namespace ThiccTapeman.Grid
         }
 
         public virtual void Update() { }
+
+        /// <summary>Notifies the owning grid that this object's state changed.</summary>
+        public void TriggerGridObjectChanged()
+        {
+            grid.TriggerGridObjectChanged(x, y);
+        }
 
         /// <summary>
         /// This will be called when the grid is moved, rotated, or the tileSize changes
