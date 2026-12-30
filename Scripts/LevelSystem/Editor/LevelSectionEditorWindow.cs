@@ -213,6 +213,7 @@ namespace ThiccTapeman.LevelSystem.Editor
 
             List<Vector3> positions = new List<Vector3>();
             float offset = 0f;
+            float nextStartY = 0f;
             int currentIndex = list.IndexOf(sectionData);
             if (currentIndex < 0)
             {
@@ -235,6 +236,8 @@ namespace ThiccTapeman.LevelSystem.Editor
                 float minProj = centerProj - extentProj;
 
                 Vector3 pos = direction * (offset - minProj);
+                pos.y = nextStartY - data.startLocalY;
+                nextStartY = pos.y + data.endLocalY;
                 positions.Add(pos);
                 offset += extentProj * 2f + sectionSpacing;
             }

@@ -1,28 +1,5 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-3680167484967754937
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0cd6d6b393534f844a1c0da4c580126f, type: 3}
-  m_Name: Light2DMaskRendererFeature
-  m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.Rendering.Light2DMaskRendererFeature
-  m_Active: 1
-  settings:
-    renderPassEvent: 500
-    maskMaterial: {fileID: 2100000, guid: 4fa10111f68d61040a8bc7252f9cbc30, type: 2}
-    outputTexture: {fileID: 8400000, guid: 34bf3e1db298bd046985ff93e3468e18, type: 2}
-    onlyBaseCamera: 1
-    blendStyleIndex: 0
-    hardMask: 1
-    hardThreshold: 0.5
-    invertMask: 0
-    intensityScale: 8
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -47,9 +24,8 @@ MonoBehaviour:
     probeSamplingDebugMesh: {fileID: 0}
     probeSamplingDebugTexture: {fileID: 0}
     probeVolumeBlendStatesCS: {fileID: 0}
-  m_RendererFeatures:
-  - {fileID: 5289994802565113081}
-  m_RendererFeatureMap: f9648ece3ed66949
+  m_RendererFeatures: []
+  m_RendererFeatureMap:
   m_UseNativeRenderPass: 0
   m_LayerMask:
     serializedVersion: 2
@@ -80,20 +56,3 @@ MonoBehaviour:
   m_PostProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_DefaultMaterialType: 0
   m_DefaultCustomMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
---- !u!114 &5289994802565113081
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c7a6241a09b9ded4b9e31289facb0b76, type: 3}
-  m_Name: PixelizationRendererFeature
-  m_EditorClassIdentifier: Assembly-CSharp::justA.PixelFilter.PixelizationRendererFeature
-  m_Active: 1
-  settings:
-    pixelizationShader: {fileID: 4800000, guid: cefb092686d984045add80ef299f3211, type: 3}
-    renderPassEvent: 500
-    profilerTag: just a pixel filter

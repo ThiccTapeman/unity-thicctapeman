@@ -1,0 +1,9 @@
+{
+    "name": "thicctapeman.unity.Examples",
+    "references": [
+        "thicctapeman.unity",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ]
+}

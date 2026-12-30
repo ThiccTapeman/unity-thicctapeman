@@ -1,0 +1,13 @@
+{
+    "name": "thicctapeman.unity.Editor",
+    "rootNamespace": "ThiccTapeman",
+    "references": [
+        "thicctapeman.unity",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

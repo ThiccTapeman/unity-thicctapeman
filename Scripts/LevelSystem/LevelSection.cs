@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Serialization;
 using UnityEngine.Tilemaps;
 using Object = UnityEngine.Object;
 #if UNITY_EDITOR
@@ -14,7 +15,7 @@ namespace ThiccTapeman.LevelSystem
     /// MonoBehaviour wrapper for a level section that can be baked to data.
     /// </summary>
     [DisallowMultipleComponent]
-    public class LevelSection : MonoBehaviour
+    public partial class LevelSection : MonoBehaviour
     {
         // ------------------------------------ //
         // Placement Types And Configuration    //
@@ -33,6 +34,18 @@ namespace ThiccTapeman.LevelSystem
             }
         }
 
+        private struct PendingTileRefresh
+        {
+            public Tilemap Tilemap;
+            public LevelSectionSO.TilemapLayerData Layer;
+
+            public PendingTileRefresh(Tilemap tilemap, LevelSectionSO.TilemapLayerData layer)
+            {
+                Tilemap = tilemap;
+                Layer = layer;
+            }
+        }
+
         public LevelSectionSO sectionData;
         public Transform tilemapRoot;
         public Transform prefabRoot;
@@ -42,20 +55,25 @@ namespace ThiccTapeman.LevelSystem
         public bool useSectionBounds = true;
         public bool useDataBounds = true;
         [SerializeField] private Bounds sectionBounds;
-        [Header("Ground")]
-        [SerializeField] private float groundLevelLocalY = 0f;
-        [SerializeField] private float groundGizmoWidth = 100f;
-        [SerializeField] private Color groundGizmoColor = new Color(0.2f, 0.9f, 0.2f, 0.9f);
+        [Header("Section Connections")]
+        [FormerlySerializedAs("groundLevelLocalY")]
+        [Tooltip("Entry height relative to this section's transform. Shown in green.")]
+        [SerializeField] private float startLocalY = 0f;
+        [Tooltip("Exit height relative to this section's transform. Shown in red.")]
+        [SerializeField] private float endLocalY = 0f;
+        [FormerlySerializedAs("groundGizmoWidth")]
+        [SerializeField, Min(0f)] private float connectionGizmoWidth = 100f;
 
         private readonly List<PendingPlacement> pendingPlacements = new List<PendingPlacement>();
+        private readonly List<PendingTileRefresh> pendingTileRefreshes = new List<PendingTileRefresh>();
         private readonly Dictionary<string, Transform> objectIdLookup = new Dictionary<string, Transform>();
 
         #endregion
 
         // ------------------------------------ //
-        // Bounds And Ground Alignment          //
+        // Bounds And Connection Alignment      //
         // ------------------------------------ //
-        #region Bounds And Ground Alignment
+        #region Bounds And Connection Alignment
 
         public Bounds GetWorldBounds()
         {
@@ -72,17 +90,29 @@ namespace ThiccTapeman.LevelSystem
             return CalculateSceneBounds();
         }
 
-        public float GroundLevelLocalY => groundLevelLocalY;
+        public float StartLocalY => startLocalY;
+        public float EndLocalY => endLocalY;
+        public float StartWorldY => transform.TransformPoint(new Vector3(0f, startLocalY, 0f)).y;
+        public float EndWorldY => transform.TransformPoint(new Vector3(0f, endLocalY, 0f)).y;
 
-        public void AlignGroundToWorldY(float worldY)
+        public void SetConnectionHeights(float startY, float endY)
         {
-            Vector3 groundWorld = transform.TransformPoint(new Vector3(0f, groundLevelLocalY, 0f));
-            float delta = worldY - groundWorld.y;
+            startLocalY = startY;
+            endLocalY = endY;
+        }
+
+        public void AlignStartToWorldY(float worldY)
+        {
+            float delta = worldY - StartWorldY;
             if (Mathf.Abs(delta) > 0.0001f)
             {
                 transform.position += new Vector3(0f, delta, 0f);
             }
         }
+
+        // Keep existing callers of the single ground-height API working.
+        public float GroundLevelLocalY => StartLocalY;
+        public void AlignGroundToWorldY(float worldY) => AlignStartToWorldY(worldY);
 
         #endregion
 
@@ -134,6 +164,15 @@ namespace ThiccTapeman.LevelSystem
 
                 BoundsInt bounds = tilemap.cellBounds;
                 TileBase[] tiles = tilemap.GetTilesBlock(bounds);
+                Matrix4x4[] tileTransforms = new Matrix4x4[tiles.Length];
+                TileFlags[] tileFlags = new TileFlags[tiles.Length];
+                // Keep the same ordering as GetTilesBlock, including empty cells.
+                foreach (Vector3Int cell in bounds.allPositionsWithin)
+                {
+                    int cellIndex = GetTileCellIndex(cell, bounds);
+                    tileTransforms[cellIndex] = tilemap.GetTransformMatrix(cell);
+                    tileFlags[cellIndex] = tilemap.GetTileFlags(cell);
+                }
                 TilemapRenderer renderer = tilemap.GetComponent<TilemapRenderer>();
                 bool hasTilemapCollider = tilemap.GetComponent<TilemapCollider2D>() != null;
                 Transform referenceRoot = tilemapRoot != null ? tilemapRoot : transform;
@@ -144,6 +183,8 @@ namespace ThiccTapeman.LevelSystem
                     origin = bounds.position,
                     size = bounds.size,
                     tiles = tiles,
+                    tileTransforms = tileTransforms,
+                    tileFlags = tileFlags,
                     localPosition = referenceRoot.InverseTransformPoint(tilemap.transform.position),
                     localEulerAngles = (Quaternion.Inverse(referenceRoot.rotation) * tilemap.transform.rotation).eulerAngles,
                     localScale = GetRelativeScale(tilemap.transform, referenceRoot),
@@ -152,7 +193,10 @@ namespace ThiccTapeman.LevelSystem
                     unityLayer = tilemap.gameObject.layer,
                     sortingLayerId = renderer != null ? renderer.sortingLayerID : 0,
                     sortingOrder = renderer != null ? renderer.sortingOrder : 0,
-                    hasTilemapCollider = hasTilemapCollider
+                    hasTilemapCollider = hasTilemapCollider,
+                    hasPhysicsSettings = hasTilemapCollider,
+                    physics = CaptureTilemapPhysics(tilemap),
+                    scripts = CaptureTilemapScripts(tilemap, tilemaps)
                 };
 
                 sectionData.tilemapLayers.Add(layer);
@@ -194,6 +238,8 @@ namespace ThiccTapeman.LevelSystem
 
             sectionBounds = CalculateSceneBounds();
             sectionData.localBounds = ToLocalBounds(sectionBounds);
+            sectionData.startLocalY = startLocalY;
+            sectionData.endLocalY = endLocalY;
         }
 
         #endregion
@@ -209,6 +255,9 @@ namespace ThiccTapeman.LevelSystem
             {
                 return;
             }
+
+            SetConnectionHeights(sectionData.startLocalY, sectionData.endLocalY);
+            pendingTileRefreshes.Clear();
 
             if (tilemapRoot == null)
             {
@@ -228,12 +277,18 @@ namespace ThiccTapeman.LevelSystem
                 ClearChildren(prefabRoot);
             }
 
+            var loadedTilemaps = new List<Tilemap>();
+            var tilemapActiveStates = new List<bool>();
             for (int i = 0; i < sectionData.tilemapLayers.Count; i++)
             {
                 LevelSectionSO.TilemapLayerData layer = sectionData.tilemapLayers[i];
                 Tilemap tilemap = clearExisting
                     ? CreateTilemap(layer.name)
                     : GetOrCreateTilemap(layer.name);
+                loadedTilemaps.Add(tilemap);
+                tilemapActiveStates.Add(tilemap.gameObject.activeSelf);
+                // Configure scripts and their references before Awake/OnEnable.
+                if (layer.scripts != null && layer.scripts.Count > 0) tilemap.gameObject.SetActive(false);
                 tilemap.transform.localPosition = layer.localPosition;
                 tilemap.transform.localEulerAngles = layer.localEulerAngles;
                 tilemap.transform.localScale = layer.localScale;
@@ -251,10 +306,13 @@ namespace ThiccTapeman.LevelSystem
                 BoundsInt bounds = new BoundsInt(layer.origin, layer.size);
                 tilemap.ClearAllTiles();
                 tilemap.SetTilesBlock(bounds, layer.tiles);
+                RestoreTileCellState(tilemap, bounds, layer);
+                if (Application.isPlaying && !tilemap.gameObject.activeInHierarchy)
+                    pendingTileRefreshes.Add(new PendingTileRefresh(tilemap, layer));
 
                 if (layer.hasTilemapCollider)
                 {
-                    EnsureCompositeTilemapCollider(tilemap);
+                    RestoreTilemapPhysics(tilemap, layer.hasPhysicsSettings ? layer.physics : null);
                 }
             }
 
@@ -284,11 +342,17 @@ namespace ThiccTapeman.LevelSystem
             }
 
             BuildIdLookup();
+            RestoreTilemapScripts(loadedTilemaps);
             for (int i = 0; i < pendingPlacements.Count; i++)
             {
                 PendingPlacement pending = pendingPlacements[i];
                 ApplyProperties(pending.Instance, pending.Placement.properties);
             }
+
+            for (int i = 0; i < loadedTilemaps.Count; i++)
+                if (tilemapActiveStates[i]) loadedTilemaps[i].gameObject.SetActive(true);
+            RefreshPendingTileObjects();
+            foreach (var tilemap in loadedTilemaps) RefreshTilemapPhysics(tilemap);
 
             sectionBounds = CalculateSceneBounds();
         }
@@ -296,6 +360,33 @@ namespace ThiccTapeman.LevelSystem
         public void SetSectionActive(bool active)
         {
             gameObject.SetActive(active);
+            if (active) RefreshPendingTileObjects();
+        }
+
+        // Also handles direct SetActive calls and tilemap children enabled later.
+        private void LateUpdate() => RefreshPendingTileObjects();
+
+        private void RefreshPendingTileObjects()
+        {
+            for (int i = pendingTileRefreshes.Count - 1; i >= 0; i--)
+            {
+                var pending = pendingTileRefreshes[i];
+                if (pending.Tilemap == null)
+                {
+                    pendingTileRefreshes.RemoveAt(i);
+                    continue;
+                }
+                if (!pending.Tilemap.gameObject.activeInHierarchy) continue;
+
+                // Unity evaluates inactive RuleTiles but skips their prefab
+                // instances. Refresh once after activation to create those objects.
+                pending.Tilemap.RefreshAllTiles();
+                // Refreshing re-evaluates tile defaults; keep the saved flips/flags.
+                RestoreTileCellState(pending.Tilemap,
+                    new BoundsInt(pending.Layer.origin, pending.Layer.size), pending.Layer);
+                RefreshTilemapPhysics(pending.Tilemap);
+                pendingTileRefreshes.RemoveAt(i);
+            }
         }
 
         public bool IsLoaded()
@@ -307,6 +398,7 @@ namespace ThiccTapeman.LevelSystem
 
         public void UnloadSectionContents()
         {
+            pendingTileRefreshes.Clear();
             ClearChildren(tilemapRoot);
             ClearChildren(prefabRoot);
         }
@@ -442,6 +534,40 @@ namespace ThiccTapeman.LevelSystem
             Tilemap tilemap = layer.AddComponent<Tilemap>();
             layer.AddComponent<TilemapRenderer>();
             return tilemap;
+        }
+
+        private static int GetTileCellIndex(Vector3Int cell, BoundsInt bounds)
+        {
+            // Tilemap blocks pack Z first, then X, then Y. BoundsInt's iterator
+            // packs X first, so its iteration index differs for multi-Z tilemaps.
+            Vector3Int offset = cell - bounds.position;
+            return offset.z + bounds.size.z * (offset.x + bounds.size.x * offset.y);
+        }
+
+        private static void RestoreTileCellState(Tilemap tilemap, BoundsInt bounds, LevelSectionSO.TilemapLayerData layer)
+        {
+            // Sections baked before per-cell state was added still use tile defaults.
+            if (layer.tileTransforms == null && layer.tileFlags == null) return;
+
+            foreach (Vector3Int cell in bounds.allPositionsWithin)
+            {
+                int cellIndex = GetTileCellIndex(cell, bounds);
+                if (layer.tiles[cellIndex] == null) continue;
+
+                TileFlags flags = layer.tileFlags != null && cellIndex < layer.tileFlags.Length
+                    ? layer.tileFlags[cellIndex]
+                    : tilemap.GetTileFlags(cell);
+
+                if (layer.tileTransforms != null && cellIndex < layer.tileTransforms.Length)
+                {
+                    // A Tile asset can lock transforms even when the saved cell was
+                    // flipped. Unlock for the write, then restore the authored flags.
+                    tilemap.SetTileFlags(cell, flags & ~TileFlags.LockTransform);
+                    tilemap.SetTransformMatrix(cell, layer.tileTransforms[cellIndex]);
+                }
+
+                tilemap.SetTileFlags(cell, flags);
+            }
         }
 
         private void EnsureCompositeTilemapCollider(Tilemap tilemap)
@@ -594,7 +720,12 @@ namespace ThiccTapeman.LevelSystem
 
             for (int i = root.childCount - 1; i >= 0; i--)
             {
-                DestroyUnityObject(root.GetChild(i).gameObject);
+                var child = root.GetChild(i);
+                // Destroy is deferred during play. Remove old content immediately so a
+                // same-frame unload/rebuild cannot see it or briefly reactivate its physics.
+                child.gameObject.SetActive(false);
+                child.SetParent(null, true);
+                DestroyUnityObject(child.gameObject);
             }
         }
 
@@ -2907,19 +3038,24 @@ namespace ThiccTapeman.LevelSystem
         // ------------------------------------ //
         #region Debug Gizmos
 
-        private void OnDrawGizmosSelected()
+        private void OnDrawGizmos()
         {
-            float width = Mathf.Max(0f, groundGizmoWidth);
+            float width = Mathf.Max(0f, connectionGizmoWidth);
             if (width <= 0f)
             {
                 return;
             }
 
-            Vector3 groundWorld = transform.TransformPoint(new Vector3(0f, groundLevelLocalY, 0f));
-            Vector3 left = groundWorld + Vector3.left * (width * 0.5f);
-            Vector3 right = groundWorld + Vector3.right * (width * 0.5f);
-            Gizmos.color = groundGizmoColor;
-            Gizmos.DrawLine(left, right);
+            Matrix4x4 previousMatrix = Gizmos.matrix;
+            Color previousColor = Gizmos.color;
+            Gizmos.matrix = transform.localToWorldMatrix;
+            // Separate halves keep both guides visible when entry and exit are level.
+            Gizmos.color = Color.green;
+            Gizmos.DrawLine(new Vector3(-width * 0.5f, startLocalY, 0f), new Vector3(0f, startLocalY, 0f));
+            Gizmos.color = Color.red;
+            Gizmos.DrawLine(new Vector3(0f, endLocalY, 0f), new Vector3(width * 0.5f, endLocalY, 0f));
+            Gizmos.matrix = previousMatrix;
+            Gizmos.color = previousColor;
         }
 
         #endregion

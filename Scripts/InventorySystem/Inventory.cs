@@ -41,9 +41,14 @@ namespace ThiccTapeman.Inventory
 
 
         /// <summary>
-        /// Fired when the selected slot is changed
+        /// Reports the selected item and amount, or null and zero when selection leaves this inventory.
         /// </summary>
         public event Action<ItemSO, int> SelectedSlotChanged;
+
+        internal void NotifySelectedSlotChanged(ItemSO item, int amount)
+        {
+            SelectedSlotChanged?.Invoke(item, amount);
+        }
 
         internal void NotifyItemStartDrag(ItemSO item, int amount)
         {

@@ -62,6 +62,9 @@ namespace ThiccTapeman.Movement
             EditorGUILayout.PropertyField(rbProp);
             EditorGUILayout.PropertyField(rb3dProp);
             EditorGUILayout.PropertyField(inputManagerProp);
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("animator"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("horizontalSpeedFloat"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("groundedBool"));
 
             DrawAbilitiesList();
 

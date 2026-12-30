@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5bc534f0ed84ff547bbe43cf2285f82a, type: 3}
   m_Name: ItemC
-  m_EditorClassIdentifier: Assembly-CSharp::MergeItemSO
+  m_EditorClassIdentifier: thicctapeman.unity.Examples::MergeItemSO
   displayName: 
   isStackable: 1
   maxStack: 2

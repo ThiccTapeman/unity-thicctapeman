@@ -425,7 +425,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5afebef446452804fa6981b12595e41b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ThiccTapeman.Inventory.InventorySlotPrefab
+  m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.Inventory.InventorySlotPrefab
   iconImage: {fileID: 1991962694790634575}
   nameText: {fileID: 7074565252367491935}
   amountText: {fileID: 7074565252367491935}
