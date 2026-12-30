@@ -9,7 +9,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5157909832f8b724dbc88c6ac0aba8e1, type: 3}
+  m_Script: {fileID: 11500000, guid: 5f919a9d116b6834d829bc48f5246f7c, type: 3}
   m_Name: ItemC
   m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.GridProceduralRooms.RoomItemSO
   displayName: Circle

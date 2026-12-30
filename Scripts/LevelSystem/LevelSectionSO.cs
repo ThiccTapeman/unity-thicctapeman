@@ -18,6 +18,10 @@ namespace ThiccTapeman.LevelSystem
 
         public string sectionId;
         public Bounds localBounds;
+        [Tooltip("Entry height in section-local coordinates. Shown in green on LevelSection.")]
+        public float startLocalY;
+        [Tooltip("Exit height in section-local coordinates. Shown in red on LevelSection.")]
+        public float endLocalY;
 
         public List<TilemapLayerData> tilemapLayers = new List<TilemapLayerData>();
         public List<PrefabPlacement> prefabPlacements = new List<PrefabPlacement>();
@@ -36,6 +40,10 @@ namespace ThiccTapeman.LevelSystem
             public Vector3Int origin;
             public Vector3Int size;
             public TileBase[] tiles;
+            [Tooltip("Per-cell transforms, in the same order as tiles. Missing data keeps the tile asset's default transform.")]
+            public Matrix4x4[] tileTransforms;
+            [Tooltip("Per-cell flags, including transform locks. Missing data keeps the tile asset's default flags.")]
+            public TileFlags[] tileFlags;
             public Vector3 localPosition;
             public Vector3 localEulerAngles;
             public Vector3 localScale = Vector3.one;
@@ -45,6 +53,78 @@ namespace ThiccTapeman.LevelSystem
             public int sortingLayerId;
             public int sortingOrder;
             public bool hasTilemapCollider;
+            [HideInInspector] public bool hasPhysicsSettings;
+            [Tooltip("Baked collider/rigidbody settings, including trigger state on both the tilemap and its composite. Re-bake older assets to capture these settings.")]
+            public TilemapPhysicsData physics;
+            [Tooltip("Baked MonoBehaviours and their serialized settings. Null keeps legacy section behavior.")]
+            public List<TilemapScriptData> scripts;
+        }
+
+        [Serializable]
+        public class TilemapPhysicsData
+        {
+            public bool enabled = true;
+            public bool isTrigger;
+            public Vector2 offset;
+            public PhysicsMaterial2D material;
+            public float extrusionFactor;
+            public Collider2D.CompositeOperation compositeOperation;
+            public bool hasComposite;
+            public bool hasBody;
+            public CompositePhysicsData composite;
+            public RigidbodyPhysicsData body;
+        }
+
+        [Serializable]
+        public class CompositePhysicsData
+        {
+            public bool enabled = true;
+            public bool isTrigger;
+            public Vector2 offset;
+            public PhysicsMaterial2D material;
+            public CompositeCollider2D.GeometryType geometryType;
+            public CompositeCollider2D.GenerationType generationType;
+            public float vertexDistance;
+            public float offsetDistance;
+            public float edgeRadius;
+        }
+
+        [Serializable]
+        public class RigidbodyPhysicsData
+        {
+            public RigidbodyType2D bodyType;
+            public bool simulated = true;
+            public float gravityScale = 1f;
+            public float mass = 1f;
+            public float linearDamping;
+            public float angularDamping;
+            public RigidbodyConstraints2D constraints;
+            public CollisionDetectionMode2D collisionDetectionMode;
+            public RigidbodyInterpolation2D interpolation;
+            public bool useFullKinematicContacts;
+        }
+
+        [Serializable]
+        public class TilemapScriptData
+        {
+            public string typeName;
+            public int componentIndex;
+            public bool enabled = true;
+            public string json;
+            public List<TilemapScriptReference> references = new List<TilemapScriptReference>();
+        }
+
+        [Serializable]
+        public class TilemapScriptReference
+        {
+            public int instanceId;
+            public UnityEngine.Object asset;
+            public int tilemapIndex = -1;
+            public bool withinSection;
+            public string sectionPath;
+            public string objectId;
+            public string componentTypeName;
+            public int componentIndex;
         }
 
         #endregion

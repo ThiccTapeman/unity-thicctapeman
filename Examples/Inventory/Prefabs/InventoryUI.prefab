@@ -48,7 +48,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 14f5edfcf9a4889408d4fc14c2b87530, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ThiccTapeman.Inventory.InventoryUI
+  m_EditorClassIdentifier: thicctapeman.unity::ThiccTapeman.Inventory.InventoryUI
   id: 
   registerWithManager: 1
   pauseGameWhenVisible: 0

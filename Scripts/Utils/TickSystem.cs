@@ -1,7 +1,4 @@
-using JetBrains.Annotations;
 using System;
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ThiccTapeman.Utils
@@ -22,20 +19,15 @@ namespace ThiccTapeman.Utils
         private GameObject tickSystemGameObject;
         private int tick;
 
+        /// <summary>Creates a new clock if the previous scene destroyed its tick object.</summary>
         public static TickSystem GetInstance()
         {
-            if (instance != null) return instance;
+            if (instance != null && instance.tickSystemGameObject != null) return instance;
 
             instance = new TickSystem();
-            instance.Setup();
-
+            instance.tickSystemGameObject = new GameObject("TickSystem");
+            instance.tickSystemGameObject.AddComponent<TickSystemObject>();
             return instance;
-        }
-
-        private void Setup()
-        {
-            tickSystemGameObject = new GameObject("TickSystem");
-            tickSystemGameObject.AddComponent<TickSystemObject>();
         }
 
         public static int GetTick()
@@ -43,32 +35,26 @@ namespace ThiccTapeman.Utils
             return GetInstance().tick;
         }
 
-
         private class TickSystemObject : MonoBehaviour
         {
             private float tickTimer;
 
-            private void Awake()
-            {
-                instance.tick = 0;
-            }
-
             private void Update()
             {
-                if (instance == null) GetInstance();
+                if (instance == null || instance.tickSystemGameObject != gameObject) return;
 
                 tickTimer += Time.deltaTime;
-                if (tickTimer >= TICK_TIMER_MAX)
-                {
-                    tickTimer -= TICK_TIMER_MAX;
+                if (tickTimer < TICK_TIMER_MAX) return;
 
-                    instance.tick++;
-                    if (instance.OnTick != null) instance.OnTick(this, new OnTickEventArgs { tick = instance.tick });
-                }
+                tickTimer -= TICK_TIMER_MAX;
+                instance.tick++;
+                instance.OnTick?.Invoke(this, new OnTickEventArgs { tick = instance.tick });
             }
 
+            private void OnDestroy()
+            {
+                if (instance != null && instance.tickSystemGameObject == gameObject) instance = null;
+            }
         }
     }
-
-
 }

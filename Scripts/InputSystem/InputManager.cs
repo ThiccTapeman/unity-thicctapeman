@@ -8,12 +8,12 @@ using UnityEngine.InputSystem;
 namespace ThiccTapeman.Input
 {
     /// <summary>
-    /// InputManager class to handle inputs alongside unitys new InputSystem
+    /// Loads and caches actions from the configured InputActionAsset.
     /// 
     /// <example>
     /// <code>
-    /// InputItem item = InputManager.GetInstance().FindAction("TestMap", "TestAction");
-    /// if(item.GetTriggered()) Debug.Log("Hello World!");
+    /// InputItem item = InputManager.GetInstance().GetAction("Player", "Jump");
+    /// if (item != null &amp;&amp; item.Triggered()) Debug.Log("Jump");
     /// </code>
     /// </example>
     /// </summary>
@@ -383,12 +383,12 @@ namespace ThiccTapeman.Input
                 return Utils.MouseUtils.GetScreenToWorldPosition(mousePosition, Camera.main, layerMask);
             }
 
-            return Utils.MouseUtils.GetScreenToWorldPosition(Mouse.current.position.value, Camera.main, layerMask);
+            return Utils.MouseUtils.GetMouseWorldPosition(layerMask);
         }
 
         private bool HasDevice<T>() where T : InputDevice
         {
-            if (actions.devices == null) return false;
+            if (actions == null || actions.devices == null) return false;
 
             for (int i = 0; i < actions.devices.Value.Count; i++)
             {
@@ -447,19 +447,18 @@ namespace ThiccTapeman.Input
             {
                 if (value == null) return;
 
+                onLoad += value;
                 if (loaded) value.Invoke();
-
-                _OnLoad += value;
             }
             remove
             {
                 if (value == null) return;
 
-                _OnLoad -= value;
+                onLoad -= value;
             }
         }
 
-        private event Action _OnLoad;
+        private event Action onLoad;
 
         public event Action<InputDeviceGroup> OnChangedInputDevice;
         private InputDevice lastInputDevice;
@@ -468,7 +467,7 @@ namespace ThiccTapeman.Input
         private void TriggerLoad()
         {
             loaded = true;
-            _OnLoad?.Invoke();
+            onLoad?.Invoke();
         }
 
         #endregion

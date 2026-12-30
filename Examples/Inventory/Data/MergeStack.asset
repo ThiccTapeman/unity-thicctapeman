@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 51231e7080d64a67a6174c9c495a8477, type: 3}
   m_Name: MergeStack
-  m_EditorClassIdentifier: Assembly-CSharp::MergeStackSO
+  m_EditorClassIdentifier: thicctapeman.unity.Examples::MergeStackSO
   items:
   - {fileID: 11400000, guid: 07e22a71a300b234da084d7a794ef781, type: 2}
   - {fileID: 11400000, guid: a3c43f28ad90dd341955a4adf04a1ba5, type: 2}

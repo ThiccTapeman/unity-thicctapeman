@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,27 +8,22 @@ namespace ThiccTapeman.Utils
     {
         private class MonoBehaviourHook : MonoBehaviour
         {
-
-            public Action OnUpdate;
+            public FunctionUpdater updater;
 
             private void Update()
             {
-                if (OnUpdate != null) OnUpdate();
+                updater?.Update();
             }
 
-        }
-
-        private static List<FunctionUpdater> updaterList;
-        private static GameObject initGameObject;
-
-        private static void InitIfNeeded()
-        {
-            if (initGameObject == null)
+            private void OnDestroy()
             {
-                initGameObject = new GameObject("function_updater_global");
-                updaterList = new List<FunctionUpdater>();
+                if (updater == null) return;
+                updater.active = false;
+                updaterList.Remove(updater);
             }
         }
+
+        private static readonly List<FunctionUpdater> updaterList = new List<FunctionUpdater>();
 
         // ---------------------------------------------------- //
         // Functions to create the function updater             //
@@ -37,12 +31,18 @@ namespace ThiccTapeman.Utils
         #region Create
         public static FunctionUpdater Create(Action updateFunc)
         {
-            return Create(() => { updateFunc(); return false; }, "", true, false);
+            return Create(updateFunc, "");
         }
 
         public static FunctionUpdater Create(Action updateFunc, string functionName)
         {
-            return Create(() => { updateFunc(); return false; }, functionName, true, false);
+            if (updateFunc == null) throw new ArgumentNullException(nameof(updateFunc));
+
+            return Create(() =>
+            {
+                updateFunc();
+                return false;
+            }, functionName);
         }
 
         public static FunctionUpdater Create(Func<bool> updateFunc)
@@ -60,9 +60,15 @@ namespace ThiccTapeman.Utils
             return Create(updateFunc, functionName, active, false);
         }
 
+        /// <summary>Runs a callback each frame until it returns true or you stop it.</summary>
+        /// <param name="updateFunc">Return true to remove this updater.</param>
+        /// <param name="functionName">The name used when stopping updates.</param>
+        /// <param name="active">If false, wait for Resume.</param>
+        /// <param name="stopAllWithSameName">Stop existing callbacks with this name first.</param>
+        /// <returns>The updater so you can pause, resume or destroy it.</returns>
         public static FunctionUpdater Create(Func<bool> updateFunc, string functionName, bool active, bool stopAllWithSameName)
         {
-            InitIfNeeded();
+            if (updateFunc == null) throw new ArgumentNullException(nameof(updateFunc));
 
             if (stopAllWithSameName)
             {
@@ -71,7 +77,7 @@ namespace ThiccTapeman.Utils
 
             GameObject gameObject = new GameObject("FunctionUpdater Object " + functionName, typeof(MonoBehaviourHook));
             FunctionUpdater functionUpdater = new FunctionUpdater(gameObject, updateFunc, functionName, active);
-            gameObject.GetComponent<MonoBehaviourHook>().OnUpdate = functionUpdater.Update;
+            gameObject.GetComponent<MonoBehaviourHook>().updater = functionUpdater;
 
             updaterList.Add(functionUpdater);
             return functionUpdater;
@@ -82,19 +88,9 @@ namespace ThiccTapeman.Utils
         // Functions to remove the function updater             //
         // ---------------------------------------------------- //
         #region Remove
-        private static void RemoveUpdater(FunctionUpdater funcUpdater)
-        {
-            InitIfNeeded();
-            updaterList.Remove(funcUpdater);
-        }
-
         public static void DestroyUpdater(FunctionUpdater funcUpdater)
         {
-            InitIfNeeded();
-            if (funcUpdater != null)
-            {
-                funcUpdater.DestroySelf();
-            }
+            funcUpdater?.DestroySelf();
         }
         #endregion
 
@@ -104,7 +100,6 @@ namespace ThiccTapeman.Utils
         #region Stop
         public static void StopUpdaterWithName(string functionName)
         {
-            InitIfNeeded();
             for (int i = 0; i < updaterList.Count; i++)
             {
                 if (updaterList[i].functionName == functionName)
@@ -117,13 +112,11 @@ namespace ThiccTapeman.Utils
 
         public static void StopAllUpdatersWithName(string functionName)
         {
-            InitIfNeeded();
-            for (int i = 0; i < updaterList.Count; i++)
+            for (int i = updaterList.Count - 1; i >= 0; i--)
             {
                 if (updaterList[i].functionName == functionName)
                 {
                     updaterList[i].DestroySelf();
-                    i--;
                 }
             }
         }
@@ -134,9 +127,9 @@ namespace ThiccTapeman.Utils
         // ---------------------------------------------------- //
         #region SelfClass
         private GameObject gameObject;
-        private string functionName;
+        private readonly string functionName;
         private bool active;
-        private Func<bool> updateFunc; // Destroy Updater if return true;
+        private readonly Func<bool> updateFunc;
 
         public FunctionUpdater(GameObject gameObject, Func<bool> updateFunc, string functionName, bool active)
         {
@@ -153,7 +146,7 @@ namespace ThiccTapeman.Utils
 
         public void Resume()
         {
-            active = true;
+            if (gameObject != null) active = true;
         }
 
         private void Update()
@@ -167,10 +160,12 @@ namespace ThiccTapeman.Utils
 
         public void DestroySelf()
         {
-            RemoveUpdater(this);
+            active = false;
+            updaterList.Remove(this);
             if (gameObject != null)
             {
                 UnityEngine.Object.Destroy(gameObject);
+                gameObject = null;
             }
         }
         #endregion

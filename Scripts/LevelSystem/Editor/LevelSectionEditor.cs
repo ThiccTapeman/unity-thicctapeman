@@ -45,5 +45,20 @@ namespace ThiccTapeman.LevelSystem.Editor
 
         #endregion
 
+        private void OnSceneGUI()
+        {
+            LevelSection section = (LevelSection)target;
+            float width = serializedObject.FindProperty("connectionGizmoWidth").floatValue;
+            if (width <= 0f) return;
+
+            GUIStyle labelStyle = new GUIStyle(EditorStyles.boldLabel);
+            labelStyle.normal.textColor = Color.green;
+            Handles.Label(section.transform.TransformPoint(new Vector3(-width * 0.5f, section.StartLocalY, 0f)),
+                $"Start Y: {section.StartLocalY:0.##}", labelStyle);
+            labelStyle.normal.textColor = Color.red;
+            Handles.Label(section.transform.TransformPoint(new Vector3(width * 0.5f, section.EndLocalY, 0f)),
+                $"End Y: {section.EndLocalY:0.##}", labelStyle);
+        }
+
     }
 }

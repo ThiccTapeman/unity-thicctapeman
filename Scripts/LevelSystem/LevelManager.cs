@@ -18,6 +18,9 @@ namespace ThiccTapeman.LevelSystem
         private static LevelManager instance;
 
         public event Action OnReset;
+        public event Action OnResetStarted;
+        /// <summary>Raised after a complete section build, including asynchronous builds. Cancelled builds do not notify.</summary>
+        public event Action OnLevelBuilt;
         public event Action<Checkpoint> OnCheckpoint;
         public event Action<string, int> OnEventReported;
 
@@ -48,13 +51,22 @@ namespace ThiccTapeman.LevelSystem
         [Min(1)] public int sectionsPerFrame = 1;
         public List<LevelSection> sections = new List<LevelSection>();
         public List<LevelSectionSO> sectionData = new List<LevelSectionSO>();
+        [Tooltip("One Sections asset per level. An empty list keeps the original Section Data workflow.")]
+        public List<LevelSectionsSO> levels = new List<LevelSectionsSO>();
+        [Min(0)] public int initialLevelIndex;
+        public LevelSectionsSO CurrentLevel { get; private set; }
+        public int CurrentLevelIndex { get; private set; } = -1;
+        public bool IsBuilding { get; private set; }
+        private Coroutine buildRoutine;
         public Vector3 buildOrigin = Vector3.zero;
         public Vector2 buildDirection = Vector2.right;
-        [Min(0f)] public float sectionSpacing = 1f;
+        [Tooltip("Gap between sections along the build direction. Negative values overlap sections (for example -1 overlaps by one unit).")]
+        public float sectionSpacing = 1f;
         public bool applySectionDataOnBuild = true;
 
         private readonly HashSet<string> orderMismatchLogs = new HashSet<string>();
         private readonly Dictionary<string, int> eventCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> usedMirrorTriggers = new HashSet<string>();
 
         [Header("Checkpoint Spawn Filtering")]
         [Tooltip("Prefab placement layers to skip in sections before the current checkpoint. Nothing skips no prefabs.")]
@@ -83,11 +95,18 @@ namespace ThiccTapeman.LevelSystem
 
             instance = this;
 
+            if (levels != null && levels.Count > 0 && SelectLevel(initialLevelIndex) && autoBuildOnAwake)
+            {
+                if (buildAsync) BuildLevelAsync(sectionsPerFrame);
+                else BuildLevel();
+                return;
+            }
+
             if (autoBuildOnAwake && sectionData != null && sectionData.Count > 0)
             {
                 if (buildAsync)
                 {
-                    StartCoroutine(BuildLevelRoutine(sectionsPerFrame));
+                    BuildLevelAsync(sectionsPerFrame);
                 }
                 else
                 {
@@ -104,7 +123,7 @@ namespace ThiccTapeman.LevelSystem
 
         private void LateUpdate()
         {
-            if (targetCamera == null)
+            if (IsBuilding || targetCamera == null)
             {
                 return;
             }
@@ -173,123 +192,222 @@ namespace ThiccTapeman.LevelSystem
             GetComponentsInChildren(true, sections);
         }
 
+        /// <summary>Loads the selected sections, optionally using the registered transition.</summary>
+        /// <param name="index">The zero-based index in levels.</param>
+        /// <returns>True when the change was accepted. Listen to OnLevelBuilt for completion.</returns>
+        public bool LoadLevel(int index)
+        {
+            if (levels == null || index < 0 || index >= levels.Count || levels[index] == null) return false;
+            var level = levels[index];
+            return PresentLevelChange(() =>
+            {
+                SelectLevelData(level, index);
+                BuildSelectedLevel();
+            });
+        }
+
+        public bool LoadLevel(LevelSectionsSO level)
+        {
+            if (level == null) return false;
+            return PresentLevelChange(() =>
+            {
+                SelectLevelData(level, levels != null ? levels.IndexOf(level) : -1);
+                BuildSelectedLevel();
+            });
+        }
+
+        private void BuildSelectedLevel()
+        {
+            if (Application.isPlaying && buildAsync) BuildLevelAsync(sectionsPerFrame);
+            else BuildLevel();
+        }
+
+        private bool PresentLevelChange(Action applyChange)
+        {
+            if (Application.isPlaying && resetSequence is ILevelTransitionSequence presentation)
+            {
+                if (IsResetting || IsBuilding || presentation.IsPlaying) return false;
+                return presentation.TryBeginTransition(this, applyChange);
+            }
+            applyChange();
+            return true;
+        }
+
+        /// <summary>Runs a caller's change under the registered presentation, or immediately when none is registered.</summary>
+        public bool RunTransition(Action whenCovered)
+        {
+            if (whenCovered == null || IsResetting || IsBuilding) return false;
+            return PresentLevelChange(whenCovered);
+        }
+
+        /// <summary>Prepares a fresh attempt under the optional transition, then invokes whenReset under cover.</summary>
+        public bool ResetLevelWithTransition(Action whenReset = null)
+        {
+            if (IsResetting || IsBuilding) return false;
+            return PresentLevelChange(() => { ResetImmediately(); whenReset?.Invoke(); });
+        }
+
+        private bool SelectLevel(int index)
+        {
+            if (levels == null || index < 0 || index >= levels.Count || levels[index] == null) return false;
+            SelectLevelData(levels[index], index);
+            return true;
+        }
+
+        private void SelectLevelData(LevelSectionsSO level, int index)
+        {
+            CurrentLevel = level;
+            CurrentLevelIndex = index;
+            sectionData = new List<LevelSectionSO>();
+            foreach (LevelSectionSO section in level.Sections)
+            {
+                if (section != null) sectionData.Add(section);
+            }
+
+            ClearLevelProgress();
+        }
+
+        private void ClearLevelProgress()
+        {
+            CurrentCheckpoint = null;
+            checkpointSectionIndex = -1;
+            usedMirrorTriggers.Clear();
+            eventCounts.Clear();
+            orderMismatchLogs.Clear();
+        }
+
         public void BuildLevel()
         {
-            if (sectionData == null || sectionData.Count == 0)
-            {
-                return;
-            }
-
-            List<LevelSection> childSections = GetChildSections();
-            sections.Clear();
-
-            Vector3 direction = new Vector3(buildDirection.x, buildDirection.y, 0f);
-            if (direction.sqrMagnitude < 0.0001f)
-            {
-                direction = Vector3.right;
-            }
-
-            direction.Normalize();
-            float offset = 0f;
-
-            for (int i = 0; i < sectionData.Count; i++)
-            {
-                LevelSection section = i < childSections.Count
-                    ? childSections[i]
-                    : CreateSection(i);
-                if (section == null)
-                {
-                    continue;
-                }
-
-                section.sectionData = sectionData[i];
-                sections.Add(section);
-
-                if (applySectionDataOnBuild)
-                {
-                    section.ApplyFromData(true);
-                }
-
-                Bounds localBounds = section.GetLocalBounds();
-                float centerProj = Vector3.Dot(direction, localBounds.center);
-                float extentProj = Mathf.Abs(direction.x) * localBounds.extents.x +
-                                   Mathf.Abs(direction.y) * localBounds.extents.y +
-                                   Mathf.Abs(direction.z) * localBounds.extents.z;
-                float minProj = centerProj - extentProj;
-
-                section.transform.localPosition = buildOrigin + direction * (offset - minProj);
-                section.AlignGroundToWorldY(buildOrigin.y);
-                section.RecalculateBounds();
-
-                offset += extentProj * 2f + sectionSpacing;
-            }
+            StopBuilding();
+            var routine = BuildLevelRoutine(int.MaxValue);
+            try { while (routine.MoveNext()) { } }
+            finally { (routine as IDisposable)?.Dispose(); }
         }
 
         public void BuildLevelAsync(int perFrame = 1)
         {
-            StartCoroutine(BuildLevelRoutine(perFrame));
+            StopBuilding();
+            buildRoutine = StartCoroutine(BuildLevelRoutine(perFrame));
+        }
+
+        private void StopBuilding()
+        {
+            if (buildRoutine != null) StopCoroutine(buildRoutine);
+            buildRoutine = null;
+            IsBuilding = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
         }
 
         public System.Collections.IEnumerator BuildLevelRoutine(int perFrame = 1)
         {
-            if (sectionData == null || sectionData.Count == 0)
-            {
-                yield break;
-            }
-
             perFrame = Mathf.Max(1, perFrame);
+            if (!Application.isPlaying && levels != null && levels.Count > 0) SelectLevel(initialLevelIndex);
 
             List<LevelSection> childSections = GetChildSections();
+            // Snapshot input so changing the source asset cannot mix two levels during a multi-frame build.
+            var data = new List<LevelSectionSO>();
+            IReadOnlyList<LevelSectionSO> source = CurrentLevel != null ? CurrentLevel.Sections : sectionData;
+            if (source != null) foreach (var item in source) if (item != null) data.Add(item);
             sections.Clear();
-
-            Vector3 direction = new Vector3(buildDirection.x, buildDirection.y, 0f);
-            if (direction.sqrMagnitude < 0.0001f)
+            foreach (var child in childSections)
             {
-                direction = Vector3.right;
+                child.SetSectionActive(false);
+                child.UnloadSectionContents();
+                child.sectionData = null;
+            }
+            IsBuilding = true;
+            try
+            {
+
+                Vector3 direction = new Vector3(buildDirection.x, buildDirection.y, 0f);
+                if (direction.sqrMagnitude < 0.0001f)
+                {
+                    direction = Vector3.right;
+                }
+
+                direction.Normalize();
+                float offset = 0f;
+                LevelSection previousSection = null;
+                int builtThisFrame = 0;
+
+                for (int i = 0; i < data.Count; i++)
+                {
+                    LevelSection section = i < childSections.Count
+                        ? childSections[i]
+                        : CreateSection(i);
+                    if (section == null)
+                    {
+                        continue;
+                    }
+
+                    section.sectionData = data[i];
+                    sections.Add(section);
+
+                    // A reused scene root must match a newly created section root. Its old
+                    // rotation/scale otherwise changes geometry without changing packing widths.
+                    section.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    section.transform.localScale = Vector3.one;
+                    ResetContentRoot(section, section.tilemapRoot);
+                    ResetContentRoot(section, section.prefabRoot);
+
+                    if (applySectionDataOnBuild)
+                    {
+                        section.ApplyFromData(true);
+                    }
+
+                    PlaceSection(section, previousSection, direction, ref offset);
+                    section.SetSectionActive(true);
+                    previousSection = section;
+
+                    builtThisFrame++;
+                    if (builtThisFrame >= perFrame && i < data.Count - 1)
+                    {
+                        builtThisFrame = 0;
+                        yield return null;
+                    }
+                }
+            }
+            finally { IsBuilding = false; }
+            OnLevelBuilt?.Invoke();
+        }
+
+        private void PlaceSection(LevelSection section, LevelSection previousSection, Vector3 direction, ref float offset)
+        {
+            // Connection metadata is needed even when building without loading contents.
+            if (!applySectionDataOnBuild && section.sectionData != null)
+            {
+                section.SetConnectionHeights(section.sectionData.startLocalY, section.sectionData.endLocalY);
             }
 
-            direction.Normalize();
-            float offset = 0f;
-            int builtThisFrame = 0;
+            // Asset bounds are stable even while rebuilt renderers are inactive or have
+            // not updated their world bounds yet. Live bounds can depend on the old placement.
+            Bounds localBounds = section.sectionData != null && section.sectionData.localBounds.size != Vector3.zero
+                ? section.sectionData.localBounds : section.GetLocalBounds();
+            float centerProj = Vector3.Dot(direction, localBounds.center);
+            float extentProj = Mathf.Abs(direction.x) * localBounds.extents.x +
+                               Mathf.Abs(direction.y) * localBounds.extents.y +
+                               Mathf.Abs(direction.z) * localBounds.extents.z;
+            float minProj = centerProj - extentProj;
 
-            for (int i = 0; i < sectionData.Count; i++)
-            {
-                LevelSection section = i < childSections.Count
-                    ? childSections[i]
-                    : CreateSection(i);
-                if (section == null)
-                {
-                    continue;
-                }
+            section.transform.localPosition = buildOrigin + direction * (offset - minProj);
+            float startWorldY = previousSection != null
+                ? previousSection.EndWorldY
+                : transform.TransformPoint(buildOrigin).y;
+            section.AlignStartToWorldY(startWorldY);
+            section.RecalculateBounds();
 
-                section.sectionData = sectionData[i];
-                sections.Add(section);
+            offset += extentProj * 2f + sectionSpacing;
+        }
 
-                if (applySectionDataOnBuild)
-                {
-                    section.ApplyFromData(true);
-                }
-
-                Bounds localBounds = section.GetLocalBounds();
-                float centerProj = Vector3.Dot(direction, localBounds.center);
-                float extentProj = Mathf.Abs(direction.x) * localBounds.extents.x +
-                                   Mathf.Abs(direction.y) * localBounds.extents.y +
-                                   Mathf.Abs(direction.z) * localBounds.extents.z;
-                float minProj = centerProj - extentProj;
-
-                section.transform.localPosition = buildOrigin + direction * (offset - minProj);
-                section.AlignGroundToWorldY(buildOrigin.y);
-                section.RecalculateBounds();
-
-                offset += extentProj * 2f + sectionSpacing;
-
-                builtThisFrame++;
-                if (builtThisFrame >= perFrame)
-                {
-                    builtThisFrame = 0;
-                    yield return null;
-                }
-            }
+        private static void ResetContentRoot(LevelSection section, Transform root)
+        {
+            if (root == null || root == section.transform || !root.IsChildOf(section.transform)) return;
+            root.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            root.localScale = Vector3.one;
         }
 
         #endregion
@@ -417,6 +535,8 @@ namespace ThiccTapeman.LevelSystem
         // ------------------------------------ //
         #region Checkpoint Handling
 
+        /// <summary>Updates the active checkpoint before raising OnCheckpoint.</summary>
+        /// <param name="checkpoint">The new checkpoint. Null and repeated activations are ignored.</param>
         public void SetCheckpoint(Checkpoint checkpoint)
         {
             if (checkpoint == null || checkpoint == CurrentCheckpoint)
@@ -465,9 +585,89 @@ namespace ThiccTapeman.LevelSystem
         // ------------------------------------ //
         #region Reset Handling
 
+        private ILevelResetSequence resetSequence;
+        private bool resetPending;
+        /// <summary>True while reset listeners are restoring a fresh attempt without a reset presentation.</summary>
+        public bool IsImmediateReset { get; private set; }
+        public bool IsResetting
+        {
+            get => resetPending || (resetSequence != null && resetSequence.IsPlaying);
+            private set => resetPending = value;
+        }
+        public bool HasResetSequence => resetSequence != null;
+
+        /// <summary>Registers one game's optional death/reset presentation without coupling the level system to it.</summary>
+        public bool RegisterResetSequence(ILevelResetSequence sequence)
+        {
+            if (sequence == null || (resetSequence != null && !ReferenceEquals(resetSequence, sequence))) return false;
+            resetSequence = sequence;
+            return true;
+        }
+
+        public void UnregisterResetSequence(ILevelResetSequence sequence)
+        {
+            if (ReferenceEquals(resetSequence, sequence)) resetSequence = null;
+        }
+
         public void ResetLevel()
         {
-            OnReset?.Invoke();
+            if (IsResetting) return;
+            IsResetting = true;
+            bool completed = false;
+            void Complete()
+            {
+                if (completed) return;
+                completed = true;
+                CompleteReset();
+            }
+            try
+            {
+                OnResetStarted?.Invoke();
+                if (resetSequence != null && resetSequence.TryBeginReset(this, Complete)) return;
+                Complete();
+            }
+            catch
+            {
+                IsResetting = false;
+                throw;
+            }
+        }
+
+        /// <summary>Clears progress and notifies OnReset synchronously, without OnResetStarted or the registered sequence.</summary>
+        public void ResetLevelImmediately()
+        {
+            if (IsResetting || IsBuilding) return;
+            ResetImmediately();
+        }
+
+        private void ResetImmediately()
+        {
+            IsResetting = true;
+            IsImmediateReset = true;
+            try
+            {
+                ClearLevelProgress();
+                CompleteReset();
+            }
+            finally { IsImmediateReset = false; IsResetting = false; }
+        }
+
+        private void CompleteReset()
+        {
+            try
+            {
+                usedMirrorTriggers.Clear();
+                OnReset?.Invoke();
+            }
+            finally { IsResetting = false; }
+        }
+
+        internal bool IsMirrorTriggerUsed(LevelSection section, string triggerId)
+            => section != null && usedMirrorTriggers.Contains(section.GetInstanceID() + ":" + triggerId);
+
+        internal void MarkMirrorTriggerUsed(LevelSection section, string triggerId)
+        {
+            if (section != null) usedMirrorTriggers.Add(section.GetInstanceID() + ":" + triggerId);
         }
 
         #endregion

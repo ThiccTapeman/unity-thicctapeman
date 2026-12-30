@@ -155,10 +155,14 @@ namespace ThiccTapeman.Inventory
             SelectedItem = item;
             SelectedAmount = amount;
 
-            if (SelectedInventory != null) SelectedInventory.SlotChanged += HandleSelectedSlotChanged;
+            Inventory inventory = SelectedInventory;
+            if (inventory != null) inventory.SlotChanged += HandleSelectedSlotChanged;
 
             if (previousSlot != slot) previousSlot?.SetSelected(false);
             slot?.SetSelected(true);
+
+            if (previousInventory != inventory) previousInventory?.NotifySelectedSlotChanged(null, 0);
+            inventory?.NotifySelectedSlotChanged(item, amount);
             SelectedItemChanged?.Invoke(slotUI, item);
         }
 
